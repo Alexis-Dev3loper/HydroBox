@@ -715,12 +715,15 @@ class HttpHydroDomainApi(
     }
 
     private fun JSONObject.toMeasurement(): ApiMeasurement {
-        val readingsObject = getJSONObject("readings")
+        val readingsObject = opt("readings") as? JSONObject ?: throw invalidResponse()
         val readings = readingsObject.keys().asSequence().associateWith { key ->
             if (key !in HydroApiContract.sensorKeys) throw invalidResponse()
-            readingsObject.requireFiniteNumber(key)
+            val value = readingsObject.get(key)
+            if (value !is Number) throw invalidResponse()
+            value.toDouble().takeIf(Double::isFinite) ?: throw invalidResponse()
         }
-        if (readings.isEmpty()) throw invalidResponse()
+        // A read-only Core snapshot may have no valid readings. Keep it missing,
+        // not a failed page or synthetic zeroes; ingestion is a separate contract.
 
         return ApiMeasurement(
             eventUuid = requireUuid(requireString("event_uuid")),

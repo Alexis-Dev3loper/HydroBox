@@ -455,6 +455,62 @@ class HttpHydroDomainApiTest {
     }
 
     @Test
+    fun preservesAllMissingCaptureAndContinuesPagingToRealZero() = runBlocking {
+        val connections = mutableListOf<StubHttpURLConnection>()
+        val api = api(ArrayDeque(listOf(
+            StubResponse(200, pageEnvelope("[${measurementJson("{}")}]", true, "next+/page=")),
+            StubResponse(200, pageEnvelope("[${measurementJson("{\"ph\":0}")}]", false, null))
+        )), connections)
+        val first = api.measurements(limit = 1)
+        val second = api.measurements(limit = 1, cursor = first.nextCursor)
+
+        assertTrue(first.items.single().readings.isEmpty())
+        assertEquals(Instant.parse("2026-09-15T11:59:59Z"), first.items.single().capturedAt)
+        assertTrue(first.hasMore)
+        assertEquals("next+/page=", first.nextCursor)
+        assertEquals(mapOf("ph" to 0.0), second.items.single().readings)
+        assertFalse(second.hasMore)
+        assertNull(second.nextCursor)
+        assertTrue(connections.last().url.query.contains("cursor=next%2B%2Fpage%3D"))
+    }
+
+    @Test
+    fun restoresAllMissingSnapshotFromExistingScopedCacheWithoutInventingReadings() = runBlocking {
+        val cache = FakeResponseCache()
+        val live = api(ArrayDeque(listOf(
+            StubResponse(200, pageEnvelope("[${measurementJson("{}")}]", false, null))
+        )), mutableListOf(), responseCache = cache)
+        val observed = live.measurements()
+        val offline = api(ArrayDeque(listOf(
+            StubResponse(0, "", IOException("offline-1")),
+            StubResponse(0, "", IOException("offline-2"))
+        )), mutableListOf(), responseCache = cache)
+
+        assertEquals(observed, offline.measurements())
+        assertTrue(observed.items.single().readings.isEmpty())
+        assertEquals(DomainDataSource.CACHE_FRESH, offline.dataStatus.value.source)
+    }
+
+    @Test
+    fun rejectsMalformedReadingObjectsAndNonNumericValuesWithoutCoercingThemToZero() = runBlocking {
+        val invalidReadings = listOf(
+            "[]", "[0]", "null", "true", "0", "\"0\"",
+            "{\"ph\":null}", "{\"ph\":true}", "{\"ph\":\"0\"}",
+            "{\"ph\":1e999}", "{\"legacy_ce\":0}"
+        )
+        invalidReadings.forEach { readings ->
+            val connections = mutableListOf<StubHttpURLConnection>()
+            val error = expectDomainError {
+                api(ArrayDeque(listOf(StubResponse(
+                    200, pageEnvelope("[${measurementJson(readings)}]", false, null)
+                ))), connections).measurements()
+            }
+            assertEquals(readings, "api.invalid_response", error.problem.code)
+            assertEquals(1, connections.size)
+        }
+    }
+
+    @Test
     fun rejectsUnknownApiVersionAndUnknownReadingKey() = runBlocking {
         val cases = listOf(
             """{"data":[],"meta":{"api_version":"2","request_id":"$REQUEST_ID","has_more":false,"next_cursor":null}}""",
@@ -780,6 +836,9 @@ class HttpHydroDomainApiTest {
 
     private fun cycleJson(uuid: String, cropKey: String, active: Boolean, endedAt: String?): String =
         """{"cycle_uuid":"$uuid","crop_key":"$cropKey","started_at":"2026-09-01T00:00:00Z","ended_at":${endedAt?.let { "\"$it\"" } ?: "null"},"planned_duration_days":45,"is_active":$active,"source":"api_v1","notes":null,"created_at":"2026-09-01T00:00:00Z","updated_at":null}"""
+
+    private fun measurementJson(readings: String): String =
+        """{"event_uuid":"33333333-3333-4333-8333-333333333333","device_key":"edge_primary","source_record_key":null,"captured_at":"2026-09-15T11:59:59Z","ingested_at":"2026-09-15T12:00:00Z","crop_key":null,"cycle_uuid":null,"readings":$readings}"""
 
     private fun commandJson(
         uuid: String,

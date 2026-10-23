@@ -4,6 +4,16 @@ Actualizado: **2026-09-16**.
 
 Estado: **IMPLEMENTADO / VERIFICADO / PUBLICADO**.
 
+Enmienda local2026-10-23 (#27/B Desktop, todavía no publicada): el parser GET
+de measurements acepta `readings={}` como captura sin valores, no error ni
+ceros ficticios. Conserva UUID/UTC/cursor y la caché GET existente. Rechaza
+arrays/null/booleanos/texto, claves desconocidas y números no finitos; no amplía
+ingestión ni cambia endpoints/manifest. Web alinea el feed con objeto vacío y
+schema SnapshotReadings. Tres tests nuevos cubren paginación hasta un cero real,
+restore de caché y11 estructuras/valores inválidos. Baseline local con JDK17/
+SDK36:85 tests sin skips, lint0 errores (25 warnings previos), assembleDebug y12
+tests JS PASS. Es evidencia local, no CI propia ni validación física/offline Jetson.
+
 ## Alcance real auditado
 
 Mobile mantiene cuatro operaciones de dominio sobre `/api/*` legacy:
