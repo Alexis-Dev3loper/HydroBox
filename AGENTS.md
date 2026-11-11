@@ -1,5 +1,15 @@
 # HydroBox Mobile — Continuidad para agentes
 
+## README actualizado para colaboración IA — 2026-11-10
+
+Solicitud del dueño: README de las tres apps y publicación de lo ya probado,
+con excepción de cuota solo para esta tarea. README auditado contra Gradle,
+configuración API, cache de lectura y cliente WHEP; no inferencia/contrato YOLO
+actuales. Enlaza handoff IA canónico en Desktop. Solo documentación, sin cambios
+de código/locks/contratos. CI Mobile ignora **/*.md; no atribuir ejecución por
+este push. SHA/CI/checkpoints globales en CURRENT_STATE de Desktop. Al terminar
+vuelve la pausa/regla habitual; no activar hardware ni adelantar A19–A21.
+
 ## Autonomía vigente — autorización2026-11-04
 
 El usuario autorizó trabajo continuo y push ordinario sin confirmar cada
