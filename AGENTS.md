@@ -1,5 +1,13 @@
 # HydroBox Mobile — Continuidad para agentes
 
+## Coordinación IA — 14 de noviembre de 2026
+
+Antes de trabajo IA compartido, leer ../Desktop/docs/project/AI_WORKSTREAM_COORDINATION.md
+o su versión en la rama de integración de HydroponicSystem. IA usa rama propia y
+docs/ai/; no toma #27/paridad ni modifica contratos/runtime sin reparto acordado.
+Las autorizaciones históricas de push/servidor de este archivo no se transfieren
+a otra cuenta/sesión. No compartir local.properties, keystores o tokens.
+
 ## README actualizado para colaboración IA — 2026-11-10
 
 Solicitud del dueño: README de las tres apps y publicación de lo ya probado,

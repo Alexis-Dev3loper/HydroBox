@@ -131,6 +131,8 @@ modelo embebido ni runtime YOLO instalado**.
 
 Revisar la
 [guía compartida de IA](https://github.com/Valenciaadev/HydroponicSystem/blob/feature/db-v2/docs/project/AI_INTEGRATION_HANDOFF.md).
+El [acuerdo de coordinación](https://github.com/Valenciaadev/HydroponicSystem/blob/feature/db-v2/docs/project/AI_WORKSTREAM_COORDINATION.md)
+define los límites con #27, las ramas IA y las propuestas de integración.
 Ubicación de inferencia/dependencias se validarán con el hardware y captura
 existentes. Primero acordar contrato y luego presentar observaciones con origen,
 fecha, versión del modelo y ausencia/error explícitos. Una detección no equivale
