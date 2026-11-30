@@ -41,6 +41,7 @@ fun ActuatorsScreen(
     var lastDosing by remember { mutableStateOf<ApiDosingRequest?>(null) }
     var dosingReadFailed by remember { mutableStateOf(false) }
     var operationMessage by remember { mutableStateOf<String?>(null) }
+    var dosingFailure by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(api, lastDosing?.requestUuid) {
@@ -100,8 +101,9 @@ fun ActuatorsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            "Actuadores",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
+                            if (scopes.any { it == "command:write" || it == "dosing:write" }) "Estado del equipo" else "Consulta del equipo",
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
                         )
                         OutlinedButton(onClick = { refresh += 1 }, enabled = !loading) {
                             Text("Actualizar")
@@ -152,7 +154,10 @@ fun ActuatorsScreen(
                                 }
                             }
                         },
-                        onDose = { dosingNutrient = nutrient }
+                        onDose = {
+                            dosingFailure = null
+                            dosingNutrient = nutrient
+                        }
                     )
                 }
             }
@@ -168,20 +173,21 @@ fun ActuatorsScreen(
             DoseSheet(
                 nutrient = nutrient,
                 busy = dosingInFlight,
+                failure = dosingFailure,
                 onSubmit = { amountMl ->
                     scope.launch {
                         dosingInFlight = true
                         operationMessage = null
+                        dosingFailure = null
                         try {
                             val request = api.createDosingRequest(nutrient.nutrientKey, amountMl)
                             dosingReadFailed = false
                             lastDosing = request
-                            operationMessage = dosingLifecycleLabel(request)
                             dosingNutrient = null
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            operationMessage = "No se registró la dosis: ${error.userFacingCode()}"
+                            dosingFailure = "No se registró la dosis: ${error.userFacingCode()}"
                         } finally {
                             dosingInFlight = false
                         }
@@ -209,8 +215,8 @@ private fun ActuatorCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.65f)),
-        tonalElevation = 2.dp
+        color = colors.surface,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
@@ -222,25 +228,16 @@ private fun ActuatorCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.weight(1f)
                 )
-                Box {
+                if (nutrient == null && canCommand) Box {
                     FilledTonalIconButton(onClick = { menuOpen = true }, enabled = !busy) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "Acciones")
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        if (nutrient == null) {
-                            val target = !actuator.state.desiredState
-                            DropdownMenuItem(
-                                text = { Text(if (target) "Solicitar encendido" else "Solicitar apagado") },
-                                enabled = canCommand,
-                                onClick = { menuOpen = false; onSetState(target) }
-                            )
-                        } else {
-                            DropdownMenuItem(
-                                text = { Text("Dosificar ${nutrient.name}") },
-                                enabled = canDose,
-                                onClick = { menuOpen = false; onDose() }
-                            )
-                        }
+                        val target = !actuator.state.desiredState
+                        DropdownMenuItem(
+                            text = { Text(if (target) "Solicitar encendido" else "Solicitar apagado") },
+                            onClick = { menuOpen = false; onSetState(target) }
+                        )
                     }
                 }
             }
@@ -248,12 +245,9 @@ private fun ActuatorCard(
             Text(reportedStateLabel(actuator.state.reportedState), color = colors.onSurfaceVariant)
             Text(availabilityLabel(actuator.state.availabilityKey), color = colors.onSurfaceVariant)
             Text(commandLifecycleLabel(command), color = colors.primary)
-            if (busy) Text("Registrando intención…", color = colors.secondary)
-            if (nutrient == null && !canCommand) {
-                Text("Sin permiso para enviar comandos", color = colors.error)
-            }
-            if (nutrient != null && !canDose) {
-                Text("Sin permiso para solicitar dosis", color = colors.error)
+            if (busy) Text("Registrando solicitud…", color = colors.secondary)
+            if (nutrient != null && canDose) {
+                FilledTonalButton(onClick = onDose, enabled = !busy) { Text("Dosificar ${nutrient.name}") }
             }
         }
     }
@@ -263,6 +257,7 @@ private fun ActuatorCard(
 private fun DoseSheet(
     nutrient: ApiNutrient,
     busy: Boolean,
+    failure: String?,
     onSubmit: (Double) -> Unit,
     onClose: () -> Unit
 ) {
@@ -291,6 +286,7 @@ private fun DoseSheet(
             label = { Text("Mililitros (ml)") },
             singleLine = true
         )
+        failure?.let { StatusMessage(it, MaterialTheme.colorScheme.error) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { onSubmit(amount!!) },
