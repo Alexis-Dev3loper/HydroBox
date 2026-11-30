@@ -2,6 +2,11 @@ package com.hydrobox.app.ui.navigation
 
 import android.net.Uri
 import android.content.Intent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import com.hydrobox.app.ui.components.HydroTopBar
@@ -64,14 +69,26 @@ private fun MainScaffold(
     val user = authVM.currentUser.collectAsState().value
     val auth = authVM.authState.collectAsState().value
 
-    val adminName = remember(user?.name, user?.lastName) {
-        "${user?.name.orEmpty()} ${user?.lastName.orEmpty()}".trim().ifBlank { "Hydro Admin" }
+    val accountName = remember(user?.name, user?.lastName) {
+        "${user?.name.orEmpty()} ${user?.lastName.orEmpty()}".trim().ifBlank { "Mi cuenta" }
     }
     val avatarUri: Uri? = user?.avatarUri?.let(Uri::parse)
 
     val isInRootTabs = current.isInHierarchyOf(
         Route.Resume.path, Route.Sensors.path, Route.Actuators.path, Route.History.path, Route.Crops.path
     )
+    val screenTitle = when (current?.route) {
+        Route.Sensors.path -> "Sensores"
+        Route.Actuators.path -> "Actuadores"
+        Route.History.path -> "Historial"
+        Route.Crops.path -> "Hortalizas"
+        Route.Account.path -> "Mi cuenta"
+        Route.Automation.path -> "Automatizaciones"
+        Route.Camera.path -> "Cámara"
+        Route.Settings.path -> "Preferencias"
+        Route.Notification.path -> "Avisos"
+        else -> "Resumen del cultivo"
+    }
 
     if (showLogoutDialog) {
         AlertDialog(
@@ -106,7 +123,7 @@ private fun MainScaffold(
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 drawerContentColor   = MaterialTheme.colorScheme.onSurface
                 ) {
-                DrawerHeader(adminName, avatarUri) {
+                DrawerHeader(accountName, avatarUri) {
                     scope.launch { drawerState.close() }
                     nav.navigate(Route.Account.path)
                 }
@@ -127,6 +144,7 @@ private fun MainScaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 HydroTopBar(
+                    title = screenTitle,
                     inRootTabs = isInRootTabs,
                     onMenuClick = { if (isInRootTabs) scope.launch { drawerState.open() } },
                     onNavigateUp = { nav.navigateUp() }
@@ -136,14 +154,15 @@ private fun MainScaffold(
                 if (isInRootTabs) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor   = MaterialTheme.colorScheme.onSurface
+                        contentColor   = MaterialTheme.colorScheme.onSurface,
+                        tonalElevation = 0.dp,
                     ) {
                         listOf(
                             BottomItem(Route.Resume, "Resumen", Icons.Filled.Dashboard),
                             BottomItem(Route.Sensors, "Sensores", Icons.Filled.Speed),
                             BottomItem(Route.Actuators, "Actuadores", Icons.Filled.ToggleOn),
                             BottomItem(Route.History, "Historial", Icons.Filled.History),
-                            BottomItem(Route.Crops, "Gestión", Icons.Filled.Yard)
+                            BottomItem(Route.Crops, "Hortalizas", Icons.Filled.Yard)
                         ).forEach { item ->
                             val selected = current.isInHierarchyOf(item.route.path)
                             NavigationBarItem(
@@ -154,7 +173,7 @@ private fun MainScaffold(
                                         launchSingleTop = true; restoreState = true
                                     }
                                 },
-                                icon  = { Icon(item.icon, contentDescription = item.label) },
+                                icon  = { Icon(item.icon, contentDescription = null) },
                                 label = { Text(item.label) },
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor   = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -172,7 +191,15 @@ private fun MainScaffold(
             NavHost(
                 navController = nav,
                 startDestination = Route.Resume.path,
-                modifier = Modifier.padding(padding)
+                modifier = Modifier.padding(padding),
+                enterTransition = {
+                    fadeIn(tween(180)) + slideInHorizontally(tween(200)) { width -> width / 24 }
+                },
+                exitTransition = { fadeOut(tween(110)) },
+                popEnterTransition = {
+                    fadeIn(tween(180)) + slideInHorizontally(tween(200)) { width -> -width / 24 }
+                },
+                popExitTransition = { fadeOut(tween(110)) },
             ) {
                 composable(Route.Resume.path)    {
                     ResumeScreen(paddingValues = PaddingValues(), api = authVM.domainApi)
@@ -203,7 +230,7 @@ private fun MainScaffold(
                 }
                 composable(Route.Account.path)   { AccountScreen(vm = authVM) }
                 composable(Route.Automation.path) {
-                    AutomationScreen(
+                    AutomationSection(
                         paddingValues = PaddingValues(),
                         api = authVM.domainApi,
                         canRead = "automation:read" in auth.scopes,

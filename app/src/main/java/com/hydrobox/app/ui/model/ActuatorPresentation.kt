@@ -34,7 +34,7 @@ fun commandLifecycleLabel(command: ApiCommand?): String = when (command?.statusK
 fun dosingLifecycleLabel(request: ApiDosingRequest): String = when (request.statusKey) {
     "pending" -> "Dosis registrada; pendiente de calibración Edge"
     "command_created" -> "Orden física creada; pendiente de confirmación"
-    "completed" -> "Dosis confirmada"
+    "completed" -> if (request.applicationUuid != null) "Dosis confirmada" else "Confirmación de la dosis sin evidencia disponible"
     "failed" -> "La dosis falló"
     "expired" -> "La dosis expiró"
     else -> "Estado de dosis desconocido"

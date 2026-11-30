@@ -1,5 +1,6 @@
 package com.hydrobox.app.ui.navigation
 
+import com.hydrobox.app.ui.model.apiFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,7 @@ import com.hydrobox.app.ui.model.automationScheduleLabel
 import com.hydrobox.app.ui.model.buildAutomationDraft
 import com.hydrobox.app.ui.model.formatLocalTimestamp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -125,6 +127,32 @@ fun AutomationScreen(
         }
     }
 
+    LaunchedEffect(api, canRead, offlineMode, refresh) {
+        if (!canRead || offlineMode) return@LaunchedEffect
+        while (true) {
+            delay(15000)
+            if (loading || showCreate || editTarget != null || deleteTarget != null || busyRules.isNotEmpty()) continue
+            try {
+                val latest = api.automations(limit = 100).items.filter { it.deletedAt == null }
+                val history = api.automationExecutions(limit = 100).items
+                if (!loading && busyRules.isEmpty()) {
+                    automations = latest
+                    executions = history
+                    loadError = null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if ((failure as? DomainApiException)?.problem?.status in setOf(401, 403)) {
+                    automations = emptyList()
+                    executions = emptyList()
+                    loadError = automationProblemMessage(failure)
+                    break
+                }
+            }
+        }
+    }
+
     fun mutate(rule: ApiAutomation, enabled: Boolean) {
         scope.launch {
             busyRules = busyRules + rule.ruleUuid
@@ -137,6 +165,7 @@ fun AutomationScreen(
                 )
                 automations = automations.map { if (it.ruleUuid == updated.ruleUuid) updated else it }
                 operationMessage = if (enabled) "Automatización activada." else "Automatización pausada."
+                refresh += 1
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -823,7 +852,7 @@ private fun AutomationErrorState(message: String, onRetry: () -> Unit) {
 }
 
 private fun automationProblemMessage(error: Exception): String =
-    (error as? DomainApiException)?.problem?.code ?: "error de conexión"
+    apiFeedback(error)
 
 private fun automationMutationMessage(error: Exception): String = when {
     error.isVersionConflict() -> "La regla cambió en otro cliente. Se recargó su versión actual."

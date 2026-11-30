@@ -190,6 +190,46 @@
       "success_status": 200
     },
     {
+      "id": "smart_rule.list",
+      "method": "GET",
+      "path": "/api/v1/sites/{site_key}/smart-rules",
+      "auth": "human_bearer",
+      "scopes": [
+        "automation:read"
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "smart_rule.create",
+      "method": "POST",
+      "path": "/api/v1/sites/{site_key}/smart-rules",
+      "auth": "human_bearer",
+      "scopes": [
+        "automation:write"
+      ],
+      "success_status": 201
+    },
+    {
+      "id": "smart_rule.update",
+      "method": "PATCH",
+      "path": "/api/v1/sites/{site_key}/smart-rules/{rule_uuid}",
+      "auth": "human_bearer",
+      "scopes": [
+        "automation:write"
+      ],
+      "success_status": 200
+    },
+    {
+      "id": "smart_rule.delete",
+      "method": "DELETE",
+      "path": "/api/v1/sites/{site_key}/smart-rules/{rule_uuid}",
+      "auth": "human_bearer",
+      "scopes": [
+        "automation:write"
+      ],
+      "success_status": 204
+    },
+    {
       "id": "automation.show",
       "method": "GET",
       "path": "/api/v1/sites/{site_key}/automations/{rule_uuid}",

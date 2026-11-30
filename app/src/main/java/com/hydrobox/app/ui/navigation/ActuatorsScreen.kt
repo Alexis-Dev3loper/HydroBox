@@ -1,5 +1,6 @@
 package com.hydrobox.app.ui.navigation
 
+import com.hydrobox.app.ui.model.apiFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -18,6 +19,7 @@ import com.hydrobox.app.api.*
 import com.hydrobox.app.ui.model.*
 import com.hydrobox.app.ui.components.DomainDataStatusBanner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,8 +39,26 @@ fun ActuatorsScreen(
     var dosingNutrient by remember { mutableStateOf<ApiNutrient?>(null) }
     var dosingInFlight by remember { mutableStateOf(false) }
     var lastDosing by remember { mutableStateOf<ApiDosingRequest?>(null) }
+    var dosingReadFailed by remember { mutableStateOf(false) }
     var operationMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(api, lastDosing?.requestUuid) {
+        var request = lastDosing ?: return@LaunchedEffect
+        while (request.statusKey in setOf("pending", "command_created")) {
+            delay(5000)
+            try {
+                request = api.dosingRequest(request.requestUuid)
+                lastDosing = request
+                dosingReadFailed = false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                dosingReadFailed = true
+                if ((failure as? DomainApiException)?.problem?.status in setOf(401, 403, 404)) break
+            }
+        }
+    }
 
     LaunchedEffect(api, refresh) {
         loading = true
@@ -98,7 +118,8 @@ fun ActuatorsScreen(
                 lastDosing?.let { request ->
                     item {
                         StatusMessage(
-                            "${request.amountMl} ml · ${dosingLifecycleLabel(request)}",
+                            "${request.amountMl} ml · ${dosingLifecycleLabel(request)}" +
+                                if (dosingReadFailed) " · Actualización no disponible" else "",
                             MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -153,6 +174,7 @@ fun ActuatorsScreen(
                         operationMessage = null
                         try {
                             val request = api.createDosingRequest(nutrient.nutrientKey, amountMl)
+                            dosingReadFailed = false
                             lastDosing = request
                             operationMessage = dosingLifecycleLabel(request)
                             dosingNutrient = null
@@ -244,8 +266,8 @@ private fun DoseSheet(
     onSubmit: (Double) -> Unit,
     onClose: () -> Unit
 ) {
-    var amountText by remember { mutableStateOf("10") }
-    val amount = amountText.toDoubleOrNull()
+    var amountText by remember { mutableStateOf("") }
+    val amount = amountText.replace(',', '.').toDoubleOrNull()
     Column(
         Modifier
             .fillMaxWidth()
@@ -257,15 +279,13 @@ private fun DoseSheet(
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold)
         )
         Text(
-            "Se registrará una intención en mililitros. Edge aplicará la calibración; aceptar no significa ejecución.",
+            "Edge calibra el volumen solicitado. Consulta el estado para verificar la confirmación del equipo.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         OutlinedTextField(
             value = amountText,
             onValueChange = { candidate ->
-                if (candidate.length <= 11 && candidate.count { it == '.' } <= 1 &&
-                    candidate.all { it.isDigit() || it == '.' }
-                ) amountText = candidate
+                if (candidate.matches(Regex("[0-9]{0,7}([.,][0-9]{0,3})?"))) amountText = candidate
             },
             enabled = !busy,
             label = { Text("Mililitros (ml)") },
@@ -311,4 +331,4 @@ private fun StatusMessage(message: String, color: Color) {
 }
 
 private fun Exception.userFacingCode(): String =
-    (this as? DomainApiException)?.problem?.code ?: "mobile.unexpected_error"
+    apiFeedback(this)

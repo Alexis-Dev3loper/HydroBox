@@ -1,17 +1,15 @@
 package com.hydrobox.app.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeviceThermostat
 import androidx.compose.material.icons.filled.InvertColors
@@ -23,7 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,8 +35,6 @@ import com.hydrobox.app.ui.model.formatSensorReading
 import com.hydrobox.app.ui.model.readingSubtitle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
-import kotlin.math.roundToInt
 
 data class SensorCardData(
     val title: String,
@@ -147,7 +143,8 @@ fun ResumeScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
         Modifier
             .padding(paddingValues)
             .fillMaxSize()
-            .padding(16.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DomainDataStatusBanner(api)
@@ -180,6 +177,7 @@ fun ResumeScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
             }
         }
 
+        Text("Últimas lecturas", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         if (sensorsError != null) {
             Text(
                 sensorsError!!,
@@ -191,7 +189,12 @@ fun ResumeScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
         if (sensors.isEmpty()) {
             if (sensorsError == null) Text("No hay sensores activos en el catálogo.")
         } else {
-            SensorsCarousel(cards = sensors)
+            sensors.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { sensor -> SensorCard(sensor, Modifier.weight(1f)) }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
         }
     }
 }
@@ -256,64 +259,29 @@ private fun DaysScroller(
 }
 @Composable
 private fun CropHeaderCard(crop: Crop, displayName: String) {
-    val surface = MaterialTheme.colorScheme.surface
-    val overlay = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.10f)
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
+    Box(
+        Modifier.fillMaxWidth().height(188.dp).clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer)
     ) {
+        AsyncImage(
+            model = crop.imageRes,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            Modifier.matchParentSize().background(Brush.verticalGradient(
+                0.2f to Color.Transparent,
+                1f to Color(0xF206201C),
+            ))
+        )
         Column(
-            Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.align(Alignment.BottomStart).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Hydrobox",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.weight(1f))
-                AssistChip(onClick = { }, label = { Text("Alerta") })
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(
-                        brush = Brush.verticalGradient(
-                            listOf(surface, overlay)
-                        )
-                    )
-            ) {
-                AsyncImage(
-                    model = crop.imageRes,
-                    contentDescription = displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize()
-                )
-                Text(
-                    displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.35f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
+            Text("Cultivo activo", style = MaterialTheme.typography.labelLarge, color = Color(0xFFD2F8ED))
+            Text(displayName, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }
@@ -341,9 +309,10 @@ private fun GrowthCard(
                 onDaySelected = onDayChanged
             )
 
-            val progress = if (totalDays > 0) {
-                currentDay.coerceIn(1, totalDays).toFloat() / totalDays.toFloat()
-            } else 0f
+            val progress by animateFloatAsState(
+                targetValue = currentDay.toFloat() / totalDays.coerceAtLeast(1),
+                label = "Avance del ciclo",
+            )
 
             Text("Día $currentDay de $totalDays", style = MaterialTheme.typography.labelLarge)
             LinearProgressIndicator(
@@ -355,133 +324,32 @@ private fun GrowthCard(
                     .height(8.dp)
                     .clip(RoundedCornerShape(6.dp))
             )
-            Text(
-                "Hoy tus cultivos comienzan a mostrar señales de madurez.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SensorsCarousel(cards: List<SensorCardData>) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val peek = 20.dp
-                val pageSpacing = 8.dp
-                val pagerState = rememberPagerState(pageCount = { cards.size })
-                val last = cards.lastIndex
-                val current by remember { derivedStateOf { pagerState.currentPage } }
-
-                val baseWidth = maxWidth - peek * 2
-
-                val startPad = if (current == 0) 0.dp else peek
-                val endPad   = if (current == last) 0.dp else peek
-
-                HorizontalPager(
-                    state = pagerState,
-                    pageSpacing = pageSpacing,
-                    contentPadding = PaddingValues(start = startPad, end = endPad),
-                    pageSize = PageSize.Fixed(baseWidth)
-                ) { page ->
-                    val pageOffset = ((pagerState.currentPage - page) +
-                            pagerState.currentPageOffsetFraction).absoluteValue
-                    val t = 1f - pageOffset.coerceIn(0f, 1f)
-                    val scale = 0.96f + 0.04f * t
-                    val alpha = 0.85f + 0.15f * t
-
-                    SensorCard(
-                        data = cards[page],
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                this.alpha = alpha
-                            }
-                    )
-                }
-
-                Column(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 0.dp)
-                ) { }
-            }
         }
     }
 }
 
 @Composable
-private fun SensorCard(
-    data: SensorCardData,
-    modifier: Modifier = Modifier
-) {
-    val meterHeight = 6.dp
-
+private fun SensorCard(data: SensorCardData, modifier: Modifier = Modifier) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-        shape = RoundedCornerShape(16.dp),
-        tonalElevation = 1.dp,
-        modifier = modifier.requiredHeight(140.dp)
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(18.dp),
+        modifier = modifier,
     ) {
         Column(
-            Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                data.icon()
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    data.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            ) {
+                Box(Modifier.padding(8.dp)) { data.icon() }
             }
-            Text(
-                data.valueText,
-                style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Black),
-                maxLines = 1
-            )
-            Text(
-                data.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-
-            Spacer(Modifier.height(6.dp))
-
-            if (data.percent != null) {
-                LinearProgressIndicator(
-                    progress = { data.percent.coerceIn(0f, 1f) },
-                    trackColor = MaterialTheme.colorScheme.surface,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(meterHeight)
-                        .clip(RoundedCornerShape(6.dp))
-                )
-                Text(
-                    "${(data.percent * 100).roundToInt()} %",
-                    style = MaterialTheme.typography.labelMedium
-                )
-            } else {
-                Box(Modifier.fillMaxWidth().height(meterHeight))
-            }
+            Text(data.title, style = MaterialTheme.typography.labelLarge)
+            Text(data.valueText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(data.subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -124,7 +124,7 @@ data class ApiCommand(
     val sentAt: Instant?,
     val acknowledgedAt: Instant?,
     val failedAt: Instant?,
-    val expiresAt: Instant,
+    val expiresAt: Instant?,
     val errorCode: String?,
     val errorMessage: String?,
     val physicalEvidence: ApiPhysicalEvidence
@@ -216,6 +216,39 @@ data class ApiAutomationExecution(
     val errorMessage: String?
 )
 
+data class ApiSmartRule(
+    val ruleUuid: String,
+    val name: String,
+    val sensorKey: String,
+    val direction: String,
+    val threshold: String,
+    val actuatorKey: String,
+    val activeState: Boolean,
+    val inactiveState: Boolean,
+    val enabled: Boolean,
+    val version: Int,
+    val hysteresis: String,
+    val debounceSeconds: Int,
+    val cooldownSeconds: Int,
+    val freshnessSeconds: Int,
+    val priority: Int
+)
+
+data class ApiSmartRuleDraft(
+    val name: String,
+    val sensorKey: String,
+    val direction: String,
+    val threshold: String,
+    val hysteresis: String,
+    val debounceSeconds: Int,
+    val cooldownSeconds: Int,
+    val freshnessSeconds: Int,
+    val priority: Int,
+    val actuatorKey: String,
+    val activeState: Boolean,
+    val inactiveState: Boolean
+)
+
 data class ApiAlert(
     val alertUuid: String,
     val alertKey: String,
@@ -290,6 +323,10 @@ interface HydroDomainApi {
     suspend fun dosingRequest(requestUuid: String): ApiDosingRequest
     suspend fun createDosingRequest(nutrientKey: String, amountMl: Double): ApiDosingRequest
     suspend fun automations(limit: Int = 100, cursor: String? = null): ApiPage<ApiAutomation>
+    suspend fun smartRules(limit: Int = 50, cursor: String? = null): ApiPage<ApiSmartRule>
+    suspend fun createSmartRule(ruleUuid: String, draft: ApiSmartRuleDraft): ApiSmartRule
+    suspend fun updateSmartRule(ruleUuid: String, version: Int, draft: ApiSmartRuleDraft): ApiSmartRule
+    suspend fun deleteSmartRule(ruleUuid: String, version: Int)
     suspend fun automation(ruleUuid: String): ApiAutomation
     suspend fun createAutomation(draft: ApiAutomationDraft): ApiAutomation
     suspend fun updateAutomation(

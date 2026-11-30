@@ -590,7 +590,7 @@ private fun computeDaysElapsed(startEpoch: Long, now: Long = System.currentTimeM
     return days.coerceAtLeast(1)
 }
 
-private fun sensorTitle(sensorKey: String): String = when (sensorKey) {
+internal fun sensorTitle(sensorKey: String): String = when (sensorKey) {
     "air_temperature" -> "Temperatura del aire"
     "air_humidity" -> "Humedad del aire"
     "water_temperature" -> "Temperatura del agua"

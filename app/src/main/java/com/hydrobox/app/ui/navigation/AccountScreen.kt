@@ -152,7 +152,7 @@ fun AccountScreen(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     isError = !emailOk,
-                    supportingText = { if (!emailOk) Text("Email no válido", color = MaterialTheme.colorScheme.error) },
+                    supportingText = { if (!emailOk) Text("Correo electrónico no válido", color = MaterialTheme.colorScheme.error) },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                     colors = tfColors

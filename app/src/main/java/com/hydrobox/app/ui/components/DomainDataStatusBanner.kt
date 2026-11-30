@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.hydrobox.app.api.DomainDataSource
 import com.hydrobox.app.api.HydroDomainApi
+import com.hydrobox.app.ui.model.apiFeedback
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -27,7 +28,7 @@ fun DomainDataStatusBanner(api: HydroDomainApi) {
         DomainDataSource.CACHE_STALE ->
             "Sin conexión · datos antiguos${storedAt?.let { " del $it" }.orEmpty()}" to true
         DomainDataSource.UNAVAILABLE ->
-            "Datos no disponibles · ${status.problemCode ?: "error de conexión"}" to true
+            "Datos no disponibles. ${apiFeedback(status.problemCode)}" to true
         DomainDataSource.IDLE, DomainDataSource.LIVE -> return
     }
     val color = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary

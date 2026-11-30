@@ -2,6 +2,7 @@ package com.hydrobox.app.api
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -93,11 +94,28 @@ class HttpHydroDomainApiTest {
         assertEquals("pending", created.statusKey)
         assertEquals("sent", listed.statusKey)
         assertEquals("acknowledged", confirmed.statusKey)
+        assertEquals(Instant.parse("2026-09-15T12:05:00Z"), created.expiresAt)
         assertTrue(confirmed.physicalEvidence.reportedState == true)
         assertEquals(commandUuid.toString(), connections.first().headers["Idempotency-Key"])
         assertTrue(connections.first().requestBodyText.contains("\"target_state\":1"))
         assertTrue(connections.first().requestBodyText.contains("\"expires_at\":\"2026-09-15T12:05:00Z\""))
         assertEquals(listOf("POST", "GET", "GET"), connections.map { it.requestMethod })
+    }
+
+    @Test
+    fun readsHistoricalCommandsWithNoExpiration() = runBlocking {
+        val uuid = "44444444-4444-4444-8444-444444444444"
+        val historical = commandJson(uuid, "sent", null, null, expiresAt = null)
+        val client = api(ArrayDeque(listOf(
+            StubResponse(200, pageEnvelope("[$historical]", false, null)),
+            StubResponse(200, envelope(historical))
+        )), mutableListOf())
+
+        val command = client.commands().items.single()
+        assertEquals("sent", command.statusKey)
+        assertNull(command.expiresAt)
+        assertNull(command.physicalEvidence.reportedState)
+        assertEquals(command, client.command(uuid))
     }
 
     @Test
@@ -152,6 +170,78 @@ class HttpHydroDomainApiTest {
         assertEquals("dispatched", execution.statusKey)
         assertNull(execution.commandUuid)
     }
+
+    @Test
+    fun readsSmartRulesWithExactDecimalAndPermissionEnforcedByApi() = runBlocking {
+        val rule = smartRuleJson("66666666-6666-4666-8666-666666666666", 1, true)
+        val connections = mutableListOf<StubHttpURLConnection>()
+        val responses = ArrayDeque(listOf(
+            StubResponse(200, pageEnvelope("[$rule]", true, "next+/page=")),
+            StubResponse(200, pageEnvelope("[]", false, null)),
+            StubResponse(403, problem(403, "authorization.scope_denied"))
+        ))
+        val consumer = api(responses, connections)
+
+        val first = consumer.smartRules()
+        assertEquals("28.1234", first.items.single().threshold)
+        assertTrue(first.items.single().activeState)
+        assertFalse(first.items.single().inactiveState)
+        assertEquals("/api/v1/sites/university-lab/smart-rules", connections.first().url.path)
+        assertEquals("Bearer access-token", connections.first().headers["Authorization"])
+        assertTrue(consumer.smartRules(cursor = first.nextCursor).items.isEmpty())
+        assertEquals("limit=50&cursor=next%2B%2Fpage%3D", connections[1].url.query)
+
+        try {
+            consumer.smartRules()
+            fail("A forbidden response must not show a list")
+        } catch (error: DomainApiException) {
+            assertEquals(403, error.problem.status)
+        }
+    }
+
+    @Test
+    fun savesPausedSmartRulesWithAnIdempotentCreateAndVersionedEdits() = runBlocking {
+        val uuid = "66666666-6666-4666-8666-666666666666"
+        val connections = mutableListOf<StubHttpURLConnection>()
+        val consumer = api(ArrayDeque(listOf(
+            StubResponse(201, envelope(smartRuleJson(uuid, 1, false))),
+            StubResponse(200, envelope(smartRuleJson(uuid, 2, false))),
+            StubResponse(412, problem(412, "concurrency.version_mismatch")),
+            StubResponse(204, "")
+        )), connections)
+        val draft = ApiSmartRuleDraft("Ventilar", "air_temperature", "above", "28.1234", "1.5",
+            0, 120, 60, 50, "fan", true, false)
+
+        val created = consumer.createSmartRule(uuid, draft)
+        val updated = consumer.updateSmartRule(created.ruleUuid, created.version, draft)
+        assertFalse(updated.enabled)
+        assertEquals("1.5000", updated.hysteresis)
+        try {
+            consumer.deleteSmartRule(uuid, created.version)
+            fail("Stale deletes must fail")
+        } catch (failure: DomainApiException) {
+            assertEquals(412, failure.problem.status)
+        }
+        consumer.deleteSmartRule(uuid, updated.version)
+
+        assertEquals(listOf("POST", "PATCH", "DELETE", "DELETE"), connections.map { it.requestMethod })
+        assertEquals(uuid, connections[0].headers["Idempotency-Key"])
+        assertEquals("\"1\"", connections[1].headers["If-Match"])
+        assertEquals("\"2\"", connections[3].headers["If-Match"])
+        val create = JSONObject(connections[0].requestBodyText)
+        assertEquals(uuid, create.getString("rule_uuid"))
+        assertEquals("28.1234", create.getString("threshold"))
+        assertEquals(1, create.getInt("active_state"))
+        assertFalse(create.has("is_enabled"))
+    }
+
+    private fun smartRuleJson(uuid: String, version: Int, enabled: Boolean) = """{
+        "rule_uuid":"$uuid", "version":$version, "name":"Ventilar",
+        "sensor_key":"air_temperature", "direction":"above", "threshold":"28.1234",
+        "hysteresis":"1.5000", "debounce_seconds":0, "cooldown_seconds":120,
+        "freshness_seconds":60, "priority":50, "actuator_key":"fan",
+        "active_state":1, "inactive_state":0, "is_enabled":$enabled
+    }""".trimIndent()
 
     @Test
     fun createsUpdatesAndDeletesAutomationWithIdempotencyAndStrongVersion() = runBlocking {
@@ -844,9 +934,10 @@ class HttpHydroDomainApiTest {
         uuid: String,
         status: String,
         completedAt: String?,
-        reportedState: Int?
+        reportedState: Int?,
+        expiresAt: String? = "2026-09-15T12:05:00Z"
     ): String =
-        """{"command_uuid":"$uuid","actuator_key":"fan","command_key":"set_state","target_state":1,"duration_ms":null,"status_key":"$status","requested_at":"2026-09-15T12:00:00Z","sent_at":${if (status == "pending") "null" else "\"2026-09-15T12:00:01Z\""},"acknowledged_at":${completedAt?.let { "\"$it\"" } ?: "null"},"failed_at":null,"expires_at":"2026-09-15T12:05:00Z","error_code":null,"error_message":null,"physical_evidence":{"accepted_at":null,"completed_at":${completedAt?.let { "\"$it\"" } ?: "null"},"completion_basis":${completedAt?.let { "\"output_applied\"" } ?: "null"},"reported_state":${reportedState ?: "null"}}}"""
+        """{"command_uuid":"$uuid","actuator_key":"fan","command_key":"set_state","target_state":1,"duration_ms":null,"status_key":"$status","requested_at":"2026-09-15T12:00:00Z","sent_at":${if (status == "pending") "null" else "\"2026-09-15T12:00:01Z\""},"acknowledged_at":${completedAt?.let { "\"$it\"" } ?: "null"},"failed_at":null,"expires_at":${expiresAt?.let { "\"$it\"" } ?: "null"},"error_code":null,"error_message":null,"physical_evidence":{"accepted_at":null,"completed_at":${completedAt?.let { "\"$it\"" } ?: "null"},"completion_basis":${completedAt?.let { "\"output_applied\"" } ?: "null"},"reported_state":${reportedState ?: "null"}}}"""
 
     private fun dosingJson(
         uuid: String,

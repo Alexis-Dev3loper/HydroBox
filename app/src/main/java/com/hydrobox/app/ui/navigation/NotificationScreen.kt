@@ -1,5 +1,6 @@
 package com.hydrobox.app.ui.navigation
 
+import com.hydrobox.app.ui.model.apiFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -354,4 +355,4 @@ private fun AlertErrorState(message: String, onRetry: () -> Unit) {
 }
 
 private fun alertProblemMessage(error: Exception): String =
-    (error as? DomainApiException)?.problem?.code ?: "error de conexión"
+    apiFeedback(error)

@@ -218,6 +218,7 @@ class HttpHydroDomainApi(
             },
             idempotencyKey = commandUuid
         ).requireDataObject().toCommand()
+        if (created.expiresAt == null) throw invalidResponse()
         invalidateCachedReads(setOf("commands", "catalogs/actuators"))
         return created
     }
@@ -259,6 +260,34 @@ class HttpHydroDomainApi(
     override suspend fun automations(limit: Int, cursor: String?): ApiPage<ApiAutomation> {
         val path = pagedPath("automations", limit, cursor)
         return request(contextProvider(), "GET", path).page { it.toAutomation() }
+    }
+
+    override suspend fun smartRules(limit: Int, cursor: String?): ApiPage<ApiSmartRule> {
+        val path = pagedPath("smart-rules", limit, cursor)
+        return request(contextProvider(), "GET", path, allowCache = false).page { it.toSmartRule() }
+    }
+
+    override suspend fun createSmartRule(ruleUuid: String, draft: ApiSmartRuleDraft): ApiSmartRule {
+        val canonical = requireUuid(ruleUuid)
+        val body = draft.toJson().put("rule_uuid", canonical)
+        val created = requestIdempotent(contextProvider(), "POST", "smart-rules", body, canonical)
+            .requireDataObject().toSmartRule()
+        if (created.ruleUuid != canonical || created.enabled) throw invalidResponse()
+        return created
+    }
+
+    override suspend fun updateSmartRule(ruleUuid: String, version: Int, draft: ApiSmartRuleDraft): ApiSmartRule {
+        if (version < 1) throw invalidResponse()
+        val canonical = requireUuid(ruleUuid)
+        val updated = request(contextProvider(), "PATCH", "smart-rules/$canonical",
+            body = draft.toJson(), ifMatchVersion = version).requireDataObject().toSmartRule()
+        if (updated.ruleUuid != canonical || updated.enabled || updated.version <= version) throw invalidResponse()
+        return updated
+    }
+
+    override suspend fun deleteSmartRule(ruleUuid: String, version: Int) {
+        if (version < 1) throw invalidResponse()
+        requestNoContent(contextProvider(), "DELETE", "smart-rules/${requireUuid(ruleUuid)}", version)
     }
 
     override suspend fun automation(ruleUuid: String): ApiAutomation =
@@ -741,7 +770,7 @@ class HttpHydroDomainApi(
         val targetState = nullableBinaryState("target_state")
         val durationMs = nullablePositiveLong("duration_ms")
         if ((commandKey == "set_state") != (targetState != null) ||
-            (commandKey == "run_for") != (durationMs != null)
+            (commandKey == "run_for") != (durationMs != null) || !has("expires_at")
         ) throw invalidResponse()
 
         val evidence = getJSONObject("physical_evidence")
@@ -756,7 +785,7 @@ class HttpHydroDomainApi(
             sentAt = nullableInstant("sent_at"),
             acknowledgedAt = nullableInstant("acknowledged_at"),
             failedAt = nullableInstant("failed_at"),
-            expiresAt = requireInstant("expires_at"),
+            expiresAt = nullableInstant("expires_at"),
             errorCode = nullableString("error_code"),
             errorMessage = nullableString("error_message"),
             physicalEvidence = ApiPhysicalEvidence(
@@ -846,6 +875,60 @@ class HttpHydroDomainApi(
             }
             else -> throw invalidResponse()
         }
+    }
+
+    private fun JSONObject.toSmartRule(): ApiSmartRule {
+        val threshold = get("threshold") as? String ?: throw invalidResponse()
+        if (!threshold.matches(Regex("-?(0|[1-9][0-9]{0,7})\\.[0-9]{4}"))) throw invalidResponse()
+        return ApiSmartRule(
+            ruleUuid = requireUuid(requireString("rule_uuid")),
+            name = requireAutomationName(requireString("name")),
+            sensorKey = requireAllowedKey("sensor_key", HydroApiContract.sensorKeys),
+            direction = requireAllowedKey("direction", setOf("above", "below")),
+            threshold = threshold,
+            actuatorKey = requireAllowedKey("actuator_key", HydroApiContract.actuatorKeys),
+            activeState = requireBinaryState("active_state"),
+            inactiveState = requireBinaryState("inactive_state"),
+            enabled = requireBoolean("is_enabled"),
+            version = requirePositiveInt("version"),
+            hysteresis = requireString("hysteresis").also {
+                if (!it.matches(Regex("(0|[1-9][0-9]{0,7})\\.[0-9]{4}"))) throw invalidResponse()
+            },
+            debounceSeconds = smartRuleInteger("debounce_seconds", 0..3600),
+            cooldownSeconds = smartRuleInteger("cooldown_seconds", 0..86400),
+            freshnessSeconds = smartRuleInteger("freshness_seconds", 1..3600),
+            priority = smartRuleInteger("priority", 0..100)
+        )
+    }
+
+    private fun JSONObject.smartRuleInteger(key: String, range: IntRange): Int {
+        val value = get(key)
+        if (value !is Int || value !in range) throw invalidResponse()
+        return value
+    }
+
+    private fun ApiSmartRuleDraft.toJson(): JSONObject {
+        if (sensorKey !in HydroApiContract.sensorKeys ||
+            actuatorKey !in setOf("fan", "water_pump", "led_lamp") ||
+            direction !in setOf("above", "below") || activeState == inactiveState ||
+            !threshold.matches(Regex("-?(0|[1-9][0-9]{0,7})(\\.[0-9]{1,4})?")) ||
+            !hysteresis.matches(Regex("(0|[1-9][0-9]{0,7})(\\.[0-9]{1,4})?")) ||
+            debounceSeconds !in 0..3600 || cooldownSeconds !in 0..86400 ||
+            freshnessSeconds !in 1..3600 || priority !in 0..100
+        ) throw invalidResponse()
+        return JSONObject()
+            .put("name", requireAutomationName(name))
+            .put("sensor_key", sensorKey)
+            .put("direction", direction)
+            .put("threshold", threshold)
+            .put("hysteresis", hysteresis)
+            .put("debounce_seconds", debounceSeconds)
+            .put("cooldown_seconds", cooldownSeconds)
+            .put("freshness_seconds", freshnessSeconds)
+            .put("priority", priority)
+            .put("actuator_key", actuatorKey)
+            .put("active_state", if (activeState) 1 else 0)
+            .put("inactive_state", if (inactiveState) 1 else 0)
     }
 
     private fun JSONObject.toAutomationExecution(): ApiAutomationExecution =
