@@ -102,6 +102,12 @@ Debug no es una
 publicación de producción; release requiere su proceso de firma. Nunca
 versionar keystores/contraseñas.
 
+`./gradlew assembleDemo` genera `app/build/outputs/apk/demo/app-demo.apk`.
+La variante se instala como **HydroBox Demo**, abre directamente el Resumen y
+usa las mismas pantallas con datos simulados durante la sesión. Su paquete
+`com.hydrobox.app.demo` carece del permiso de Internet. Para actualizar una
+instalación previa, la APK debe conservar la firma de esa instalación.
+
 Los tests instrumentados requieren emulador/dispositivo, fuera del baseline host.
 CI ejecuta Node, unit tests, lint y assemble; no acredita cámara física, relay o
 piloto completo. Los pushes solo documentales no activan CI Mobile: el workflow

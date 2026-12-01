@@ -3,10 +3,10 @@ package com.hydrobox.app.ui.navigation
 import android.net.Uri
 import androidx.compose.ui.res.painterResource
 import com.hydrobox.app.R
+import com.hydrobox.app.auth.data.UserEntity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -39,6 +40,21 @@ fun AccountScreen(
         return
     }
 
+    AccountScreen(user) { updated, onSaved ->
+        vm.updateProfile(
+            name = updated.name,
+            lastName = updated.lastName,
+            email = updated.email,
+            avatarUri = updated.avatarUri,
+            phonePrefix = updated.phonePrefix,
+            phone = updated.phone,
+            onDone = onSaved
+        )
+    }
+}
+
+@Composable
+internal fun AccountScreen(user: UserEntity, saveProfile: (UserEntity, () -> Unit) -> Unit) {
     var photoUri by remember(user.avatarUri) { mutableStateOf(user.avatarUri?.let(Uri::parse)) }
     val pickMedia = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -52,7 +68,7 @@ fun AccountScreen(
     val emailOk = remember(email) { email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches() }
     val phoneOk = remember(phone) { phone.isEmpty() || phone.all(Char::isDigit) }
 
-    val hasChanges = remember(nameFull, email, phonePrefix, phone, photoUri) {
+    val hasChanges = remember(user, nameFull, email, phonePrefix, phone, photoUri) {
         val baseFull = "${user.name} ${user.lastName}".trim()
         nameFull.isNotBlank() && (
                 nameFull != baseFull ||
@@ -75,25 +91,10 @@ fun AccountScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-
-    if (photoUri != null) {
-        AsyncImage(
-            model = photoUri,
-            contentDescription = "Foto de perfil",
-            modifier = Modifier.size(96.dp).clip(CircleShape),
-            error = painterResource(R.drawable.ic_avatar_placeholder),
-            fallback = painterResource(R.drawable.ic_avatar_placeholder)
-        )
-    } else {
-        Icon(
-            imageVector = Icons.Outlined.AccountCircle,
-            contentDescription = "Foto de perfil",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(96.dp).clip(CircleShape)
-        )
-    }
+    val focusManager = LocalFocusManager.current
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { inner ->
         Column(
@@ -110,7 +111,9 @@ fun AccountScreen(
                     AsyncImage(
                         model = photoUri,
                         contentDescription = "Foto de perfil",
-                        modifier = Modifier.size(96.dp).clip(CircleShape)
+                        modifier = Modifier.size(96.dp).clip(CircleShape),
+                        error = painterResource(R.drawable.ic_avatar_placeholder),
+                        fallback = painterResource(R.drawable.ic_avatar_placeholder)
                     )
                 } else {
                     Icon(
@@ -126,9 +129,7 @@ fun AccountScreen(
                     },
                     modifier = Modifier
                         .offset(x = 4.dp, y = 4.dp)
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .size(40.dp)
                 ) { Icon(Icons.Outlined.CameraAlt, contentDescription = "Cambiar foto") }
             }
 
@@ -136,7 +137,7 @@ fun AccountScreen(
                 TextField(
                     value = nameFull,
                     onValueChange = { nameFull = it },
-                    placeholder = { Text("Alexis Verduzco") },
+                    placeholder = { Text("Nombre completo") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -144,7 +145,7 @@ fun AccountScreen(
                 )
             }
 
-            LabeledField("E-mail") {
+            LabeledField("Correo electrónico") {
                 TextField(
                     value = email,
                     onValueChange = { email = it },
@@ -172,7 +173,7 @@ fun AccountScreen(
                     TextField(
                         value = phone,
                         onValueChange = { phone = it.filter(Char::isDigit) },
-                        placeholder = { Text("6895312") },
+                        placeholder = { Text("Número de teléfono") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         isError = !phoneOk,
@@ -188,17 +189,17 @@ fun AccountScreen(
 
             Button(
                 onClick = {
-                    val parts = nameFull.trim().split(" ", limit = 2)
-                    val n = parts.getOrNull(0).orEmpty()
-                    val l = parts.getOrNull(1).orEmpty()
-                    vm.updateProfile(
-                        name = n,
-                        lastName = l,
+                    focusManager.clearFocus()
+                    val parts = nameFull.trim().split(' ', limit = 2)
+                    val updated = user.copy(
+                        name = parts[0],
+                        lastName = parts.getOrNull(1).orEmpty(),
                         email = email,
                         avatarUri = photoUri?.toString(),
                         phonePrefix = phonePrefix,
                         phone = phone
-                    ) {
+                    )
+                    saveProfile(updated) {
                         scope.launch {
                             snackbarHostState.showSnackbar("Cambios guardados")
                         }
@@ -209,15 +210,16 @@ fun AccountScreen(
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) { Text("Guardar cambios") }
 
-            val roleLabel = when (user.roleKey) {
-                "administrator" -> "Administrador"
-                "operator" -> "Operador"
-                else -> "Sin asignar"
-            }
-            Text("Rol: $roleLabel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Rol: ${accountRoleLabel(user.roleKey)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
         }
     }
+}
+
+internal fun accountRoleLabel(roleKey: String?): String = when (roleKey) {
+    "administrator" -> "Administrador"
+    "operator" -> "Operador"
+    else -> "Sin asignar"
 }
 
 @Composable

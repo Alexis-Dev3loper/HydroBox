@@ -4,7 +4,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import kotlinx.coroutines.launch
@@ -240,27 +239,28 @@ fun CropsScreen(
             )
         }
 
-        AnimatedVisibility(visible = pagerState.currentPage != activeIndex) {
-            AssistChip(
-                onClick = {},
-                enabled = false,
-                label = {
-                    Text(
-                        if (canChangeCrop) "Toca la imagen para seleccionar"
-                        else "Tu cuenta no puede cambiar el cultivo"
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Filled.Opacity,
-                        null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+        val currentCrop = cropsCatalog[pagerState.currentPage]
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(currentCrop.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text(
+                "${pagerState.currentPage + 1} de ${cropsCatalog.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-
-        val currentCrop = cropsCatalog[pagerState.currentPage]
+        if (pagerState.currentPage != activeIndex) {
+            if (canChangeCrop) {
+                OutlinedButton(onClick = { confirmForIndex = pagerState.currentPage }) {
+                    Text("Seleccionar ${currentCrop.name}")
+                }
+            } else {
+                Text("Tu cuenta no puede cambiar el cultivo", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
 
         val cards = remember(currentCrop) {
             currentCrop.ranges.map { range ->
@@ -304,7 +304,7 @@ fun CropsScreen(
 
         AlertDialog(
             onDismissRequest = { confirmForIndex = null },
-            title = { Text("Cambiar a ${pendingCrop.name}?") },
+            title = { Text("¿Cambiar a ${pendingCrop.name}?") },
             text = {
                 Text(
                     if (activeCrop == null) {

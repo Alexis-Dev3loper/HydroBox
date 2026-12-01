@@ -43,6 +43,12 @@ android {
     }
 
     buildTypes {
+        create("demo") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".demo"
+            matchingFallbacks += "debug"
+            buildConfigField("String", "HYDROBOX_API_BASE_URL", "https://api.example.invalid/api/v1".asBuildConfigString())
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
@@ -77,6 +83,16 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("demo")) { variant ->
+        // Keep Android updates compatible with the first standalone demo APKs.
+        variant.outputs.forEach {
+            it.versionCode.set(3)
+            it.versionName.set("0.1.2-demo")
+        }
     }
 }
 

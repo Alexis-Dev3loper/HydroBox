@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import com.hydrobox.app.ui.components.HydroTopBar
+import com.hydrobox.app.api.HydroDomainApi
+import com.hydrobox.app.auth.data.UserEntity
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.*
@@ -55,8 +57,13 @@ data class BottomItem(val route: Route, val label: String, val icon: ImageVector
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScaffold(
-    authVM: com.hydrobox.app.auth.AuthViewModel
+internal fun MainScaffold(
+    api: HydroDomainApi,
+    user: UserEntity?,
+    scopes: Set<String>,
+    offlineMode: Boolean = false,
+    onLogout: (() -> Unit)? = null,
+    accountScreen: @Composable () -> Unit
 ) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
@@ -66,8 +73,7 @@ private fun MainScaffold(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val user = authVM.currentUser.collectAsState().value
-    val auth = authVM.authState.collectAsState().value
+    val isDemo = onLogout == null
 
     val accountName = remember(user?.name, user?.lastName) {
         "${user?.name.orEmpty()} ${user?.lastName.orEmpty()}".trim().ifBlank { "Mi cuenta" }
@@ -82,7 +88,7 @@ private fun MainScaffold(
         Route.Actuators.path -> "Actuadores"
         Route.History.path -> "Historial"
         Route.Crops.path -> "Hortalizas"
-        Route.Account.path -> "Mi cuenta"
+        Route.Account.path -> "Mi perfil"
         Route.Automation.path -> "Automatizaciones"
         Route.Camera.path -> "Cámara"
         Route.Settings.path -> "Preferencias"
@@ -90,7 +96,7 @@ private fun MainScaffold(
         else -> "Resumen del cultivo"
     }
 
-    if (showLogoutDialog) {
+    if (showLogoutDialog && onLogout != null) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             title = { Text("Cerrar sesión") },
@@ -99,7 +105,7 @@ private fun MainScaffold(
                 TextButton(onClick = {
                     showLogoutDialog = false
                     scope.launch { drawerState.close() }
-                    authVM.logout()
+                    onLogout()
                 }) { Text("Aceptar") }
             },
             dismissButton = { TextButton(onClick = { showLogoutDialog = false }) { Text("Cancelar") } }
@@ -123,7 +129,7 @@ private fun MainScaffold(
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 drawerContentColor   = MaterialTheme.colorScheme.onSurface
                 ) {
-                DrawerHeader(accountName, avatarUri) {
+                DrawerHeader(accountName, accountRoleLabel(user?.roleKey), avatarUri) {
                     scope.launch { drawerState.close() }
                     nav.navigate(Route.Account.path)
                 }
@@ -134,8 +140,8 @@ private fun MainScaffold(
                     onCamera       = { navigateFromDrawer(nav, drawerState, Route.Camera.path, scope) },
                     onSettings     = { navigateFromDrawer(nav, drawerState, Route.Settings.path, scope) },
                     onNotification = { navigateFromDrawer(nav, drawerState, Route.Notification.path, scope) },
-                    onOpenHydrobox  = { openExternal("https://hydrobox.pi.jademajesty.com/") },
-                    onLogout       = { scope.launch { drawerState.close() }; showLogoutDialog = true }
+                    onOpenHydrobox = if (isDemo) null else { { openExternal("https://hydrobox.pi.jademajesty.com/") } },
+                    onLogout = if (isDemo) null else { { scope.launch { drawerState.close() }; showLogoutDialog = true } }
                 )
             }
         }
@@ -143,12 +149,22 @@ private fun MainScaffold(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                HydroTopBar(
-                    title = screenTitle,
-                    inRootTabs = isInRootTabs,
-                    onMenuClick = { if (isInRootTabs) scope.launch { drawerState.open() } },
-                    onNavigateUp = { nav.navigateUp() }
-                )
+                Column {
+                    HydroTopBar(
+                        title = screenTitle,
+                        inRootTabs = isInRootTabs,
+                        onMenuClick = { if (isInRootTabs) scope.launch { drawerState.open() } },
+                        onNavigateUp = { nav.navigateUp() }
+                    )
+                    if (isDemo) {
+                        Text(
+                            "Demostración · datos simulados",
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
             },
             bottomBar = {
                 if (isInRootTabs) {
@@ -202,58 +218,58 @@ private fun MainScaffold(
                 popExitTransition = { fadeOut(tween(110)) },
             ) {
                 composable(Route.Resume.path)    {
-                    ResumeScreen(paddingValues = PaddingValues(), api = authVM.domainApi)
+                    ResumeScreen(paddingValues = PaddingValues(), api = api)
                 }
                 composable(Route.Sensors.path)   {
-                    SensorsScreen(paddingValues = PaddingValues(), api = authVM.domainApi)
+                    SensorsScreen(paddingValues = PaddingValues(), api = api)
                 }
                 composable(Route.Actuators.path) {
                     ActuatorsScreen(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        scopes = if (auth.offlineMode) emptySet() else auth.scopes
+                        api = api,
+                        scopes = if (offlineMode) emptySet() else scopes
                     )
                 }
                 composable(Route.History.path)   {
                     HistoryScreen(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        scopes = auth.scopes
+                        api = api,
+                        scopes = scopes
                     )
                 }
                 composable(Route.Crops.path)     {
                     CropsScreen(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        canChangeCrop = !auth.offlineMode && "cycle:write" in auth.scopes
+                        api = api,
+                        canChangeCrop = !offlineMode && "cycle:write" in scopes
                     )
                 }
-                composable(Route.Account.path)   { AccountScreen(vm = authVM) }
+                composable(Route.Account.path)   { accountScreen() }
                 composable(Route.Automation.path) {
                     AutomationSection(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        canRead = "automation:read" in auth.scopes,
-                        canWrite = !auth.offlineMode && "automation:write" in auth.scopes,
-                        offlineMode = auth.offlineMode
+                        api = api,
+                        canRead = "automation:read" in scopes,
+                        canWrite = !offlineMode && "automation:write" in scopes,
+                        offlineMode = offlineMode
                     )
                 }
                 composable(Route.Camera.path) {
                     CameraScreen(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        canRead = "camera:read" in auth.scopes,
-                        offlineMode = auth.offlineMode
+                        api = api,
+                        canRead = "camera:read" in scopes,
+                        offlineMode = offlineMode || isDemo
                     )
                 }
                 composable(Route.Settings.path)  { SettingsScreen() }
                 composable(Route.Notification.path) {
                     NotificationScreen(
                         paddingValues = PaddingValues(),
-                        api = authVM.domainApi,
-                        canRead = "alert:read" in auth.scopes,
-                        canAcknowledge = !auth.offlineMode && "alert:acknowledge" in auth.scopes,
-                        offlineMode = auth.offlineMode
+                        api = api,
+                        canRead = "alert:read" in scopes,
+                        canAcknowledge = !offlineMode && "alert:acknowledge" in scopes,
+                        offlineMode = offlineMode
                     )
                 }
             }
@@ -313,7 +329,13 @@ fun HydroNavRoot() {
     when {
         booting            -> FullScreenLoading("Preparando…")
         gateMessage != null-> FullScreenLoading(gateMessage!!)
-        auth.isLoggedIn    -> MainScaffold(vm)
+        auth.isLoggedIn    -> MainScaffold(
+            api = vm.domainApi,
+            user = vm.currentUser.collectAsState().value,
+            scopes = auth.scopes,
+            offlineMode = auth.offlineMode,
+            onLogout = vm::logout
+        ) { AccountScreen(vm = vm) }
         else               -> LoginScreen(onLoggedIn = { }, vm = vm)
     }
 }
@@ -334,7 +356,8 @@ private fun navigateFromDrawer(
 
 @Composable
 private fun DrawerHeader(
-    adminName: String,
+    accountName: String,
+    roleLabel: String,
     avatarUri: Uri?,
     onAccount: () -> Unit
 ) {
@@ -370,8 +393,8 @@ private fun DrawerHeader(
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Administrador", style = MaterialTheme.typography.labelMedium)
-            Text(adminName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(roleLabel, style = MaterialTheme.typography.labelMedium)
+            Text(accountName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         TextButton(onClick = onAccount) { Text("Cuenta") }
     }
@@ -384,11 +407,11 @@ private fun DrawerContent(
     onCamera: () -> Unit,
     onSettings: () -> Unit,
     onNotification: () -> Unit,
-    onOpenHydrobox: () -> Unit,
-    onLogout: () -> Unit
+    onOpenHydrobox: (() -> Unit)?,
+    onLogout: (() -> Unit)?
 ) {
     NavigationDrawerItem(
-        label = { Text("Cuenta") },
+        label = { Text("Mi perfil") },
         selected = false,
         onClick = onAccount,
         icon = { Icon(Icons.Outlined.AccountCircle, null) },
@@ -458,7 +481,7 @@ private fun DrawerContent(
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 
-    NavigationDrawerItem(
+    if (onOpenHydrobox != null) NavigationDrawerItem(
         label = { Text("HydroBox Web") },
         selected = false,
         onClick = onOpenHydrobox,
@@ -473,7 +496,7 @@ private fun DrawerContent(
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 
-    NavigationDrawerItem(
+    if (onLogout != null) NavigationDrawerItem(
         label = { Text("Cerrar sesión") },
         selected = false,
         onClick = onLogout,

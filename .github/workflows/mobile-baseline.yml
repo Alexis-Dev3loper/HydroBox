@@ -34,4 +34,4 @@ jobs:
       - name: Enable Gradle Wrapper
         run: chmod +x gradlew
       - name: Verify baseline
-        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug assembleDemo
