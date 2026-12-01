@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +74,8 @@ fun NotificationScreen(
     var refresh by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf<String?>(null) }
     var busyAlerts by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var markingAll by remember { mutableStateOf(false) }
+    var confirmMarkAll by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(api, canRead, refresh) {
@@ -93,6 +98,41 @@ fun NotificationScreen(
 
     val visibleAlerts = remember(alerts, filter) {
         filter?.let { selected -> alerts.filter { it.statusKey == selected } } ?: alerts
+    }
+    val openCount = alerts.count { it.statusKey == "open" }
+    val mutating = markingAll || busyAlerts.isNotEmpty()
+    if (confirmMarkAll) {
+        AlertDialog(
+            onDismissRequest = { confirmMarkAll = false },
+            title = { Text("Marcar todas como leídas") },
+            text = { Text("Se marcarán todas las alertas abiertas, incluidas las que no aparecen con el filtro actual.") },
+            dismissButton = { TextButton(onClick = { confirmMarkAll = false }) { Text("Cancelar") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmMarkAll = false
+                    markingAll = true
+                    operationMessage = null
+                    scope.launch {
+                        try {
+                            val count = api.acknowledgeOpenAlerts()
+                            operationMessage = when (count) {
+                                0 -> "No quedan alertas abiertas por marcar."
+                                1 -> "Se marcó una alerta como leída."
+                                else -> "Se marcaron $count alertas como leídas."
+                            }
+                            loading = true
+                            refresh += 1
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            operationMessage = "No se pudieron marcar las alertas: ${alertProblemMessage(error)}"
+                        } finally {
+                            markingAll = false
+                        }
+                    }
+                }) { Text("Marcar todas") }
+            }
+        )
     }
 
     Box(
@@ -126,11 +166,11 @@ fun NotificationScreen(
                                 )
                             )
                             Text(
-                                "Incidentes operativos confirmados por HydroBox",
+                                if (openCount == 1) "1 alerta abierta" else "$openCount alertas abiertas",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { refresh += 1 }, enabled = !loading) {
+                        IconButton(onClick = { refresh += 1 }, enabled = !loading && !mutating) {
                             Icon(Icons.Filled.Refresh, contentDescription = "Actualizar")
                         }
                     }
@@ -150,6 +190,19 @@ fun NotificationScreen(
                 operationMessage?.let { message ->
                     item { AlertNotice(message, warning = message.startsWith("No ")) }
                 }
+                if (canAcknowledge && !offlineMode && (openCount > 0 || markingAll)) {
+                    item {
+                        OutlinedButton(
+                            onClick = { confirmMarkAll = true },
+                            enabled = !loading && !mutating,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Filled.DoneAll, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (markingAll) "Marcando alertas…" else "Marcar todas como leídas")
+                        }
+                    }
+                }
                 item { AlertFilters(selected = filter, onSelected = { filter = it }) }
                 if (visibleAlerts.isEmpty()) {
                     item {
@@ -166,7 +219,7 @@ fun NotificationScreen(
                     items(visibleAlerts, key = ApiAlert::alertUuid) { alert ->
                         AlertCard(
                             alert = alert,
-                            busy = alert.alertUuid in busyAlerts,
+                            busy = loading || markingAll || alert.alertUuid in busyAlerts,
                             canAcknowledge = canAcknowledge && !offlineMode,
                             onAcknowledge = {
                                 scope.launch {

@@ -395,6 +395,20 @@ class HttpHydroDomainApi(
         return acknowledged
     }
 
+    override suspend fun acknowledgeOpenAlerts(): Int {
+        val response = requestIdempotent(
+            context = contextProvider(),
+            method = "POST",
+            path = "alerts/acknowledgements",
+            body = JSONObject(),
+            idempotencyKey = uuid().toString()
+        ).requireDataObject()
+        val count = response.opt("acknowledged_count") as? Int ?: throw invalidResponse()
+        if (count < 0) throw invalidResponse()
+        invalidateCachedReads(setOf("alerts"))
+        return count
+    }
+
     override suspend fun createCameraSession(): ApiCameraSession {
         val context = contextProvider()
         val session = requestIdempotent(

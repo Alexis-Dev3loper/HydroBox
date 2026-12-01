@@ -37,10 +37,10 @@ internal class DemoDomainApi : HydroDomainApi {
     private val rules = linkedMapOf<String, ApiSmartRule>()
     private val alertLog = listOf(
         ApiAlert(id(), "sensor_out_of_range", "warning", "sensor", "air_temperature", "open",
-            "Lectura de temperatura fuera de rango", "Una lectura simulada superó el límite del cultivo.",
+            "Lectura de temperatura fuera de rango", "La última lectura superó el límite del cultivo.",
             2, sampleTime, sampleTime.minusSeconds(60), sampleTime, null, null, null),
         ApiAlert(id(), "telemetry_stale", "info", "sensor", "ph", "resolved",
-            "Lecturas de pH restablecidas", "El sensor volvió a publicar lecturas simuladas.",
+            "Lecturas de pH restablecidas", "El sensor volvió a publicar lecturas.",
             1, sampleTime.minusSeconds(1800), sampleTime.minusSeconds(1800), sampleTime.minusSeconds(1800),
             null, sampleTime.minusSeconds(900), null)
     ).associateByTo(linkedMapOf(), ApiAlert::alertUuid)
@@ -143,6 +143,15 @@ internal class DemoDomainApi : HydroDomainApi {
         if (alert.statusKey != "open") return alert
         return alert.copy(statusKey = "acknowledged", acknowledgedAt = now).also { alertLog[alertUuid] = it }
     }
+    override suspend fun acknowledgeOpenAlerts(): Int {
+        val pending = alertLog.values.filter { it.statusKey == "open" }
+        val at = now
+        for (alert in pending) {
+            alertLog[alert.alertUuid] = alert.copy(statusKey = "acknowledged", acknowledgedAt = at)
+        }
+        return pending.size
+    }
+
     override suspend fun createCameraSession() = unavailable()
     override suspend fun closeCameraSession(sessionUuid: String) = Unit
 

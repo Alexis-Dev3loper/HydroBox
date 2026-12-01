@@ -62,7 +62,8 @@ internal fun MainScaffold(
     user: UserEntity?,
     scopes: Set<String>,
     offlineMode: Boolean = false,
-    onLogout: (() -> Unit)? = null,
+    isDemo: Boolean = false,
+    onLogout: () -> Unit,
     accountScreen: @Composable () -> Unit
 ) {
     val nav = rememberNavController()
@@ -73,10 +74,8 @@ internal fun MainScaffold(
 
     var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val isDemo = onLogout == null
-
     val accountName = remember(user?.name, user?.lastName) {
-        "${user?.name.orEmpty()} ${user?.lastName.orEmpty()}".trim().ifBlank { "Mi cuenta" }
+        "${user?.name.orEmpty()} ${user?.lastName.orEmpty()}".trim().ifBlank { "Mi perfil" }
     }
     val avatarUri: Uri? = user?.avatarUri?.let(Uri::parse)
 
@@ -96,7 +95,7 @@ internal fun MainScaffold(
         else -> "Resumen del cultivo"
     }
 
-    if (showLogoutDialog && onLogout != null) {
+    if (showLogoutDialog) {
         AlertDialog(
             onDismissRequest = { showLogoutDialog = false },
             title = { Text("Cerrar sesión") },
@@ -129,10 +128,7 @@ internal fun MainScaffold(
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 drawerContentColor   = MaterialTheme.colorScheme.onSurface
                 ) {
-                DrawerHeader(accountName, accountRoleLabel(user?.roleKey), avatarUri) {
-                    scope.launch { drawerState.close() }
-                    nav.navigate(Route.Account.path)
-                }
+                DrawerHeader(accountName, accountRoleLabel(user?.roleKey), avatarUri)
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 DrawerContent(
                     onAccount      = { scope.launch { drawerState.close() }; nav.navigate(Route.Account.path) },
@@ -141,7 +137,7 @@ internal fun MainScaffold(
                     onSettings     = { navigateFromDrawer(nav, drawerState, Route.Settings.path, scope) },
                     onNotification = { navigateFromDrawer(nav, drawerState, Route.Notification.path, scope) },
                     onOpenHydrobox = if (isDemo) null else { { openExternal("https://hydrobox.pi.jademajesty.com/") } },
-                    onLogout = if (isDemo) null else { { scope.launch { drawerState.close() }; showLogoutDialog = true } }
+                    onLogout = { scope.launch { drawerState.close() }; showLogoutDialog = true }
                 )
             }
         }
@@ -149,22 +145,12 @@ internal fun MainScaffold(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                Column {
-                    HydroTopBar(
+                HydroTopBar(
                         title = screenTitle,
                         inRootTabs = isInRootTabs,
                         onMenuClick = { if (isInRootTabs) scope.launch { drawerState.open() } },
                         onNavigateUp = { nav.navigateUp() }
-                    )
-                    if (isDemo) {
-                        Text(
-                            "Demostración · datos simulados",
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
+                )
             },
             bottomBar = {
                 if (isInRootTabs) {
@@ -358,8 +344,7 @@ private fun navigateFromDrawer(
 private fun DrawerHeader(
     accountName: String,
     roleLabel: String,
-    avatarUri: Uri?,
-    onAccount: () -> Unit
+    avatarUri: Uri?
 ) {
     val context = LocalContext.current
 
@@ -396,7 +381,6 @@ private fun DrawerHeader(
             Text(roleLabel, style = MaterialTheme.typography.labelMedium)
             Text(accountName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
-        TextButton(onClick = onAccount) { Text("Cuenta") }
     }
 }
 
@@ -408,7 +392,7 @@ private fun DrawerContent(
     onSettings: () -> Unit,
     onNotification: () -> Unit,
     onOpenHydrobox: (() -> Unit)?,
-    onLogout: (() -> Unit)?
+    onLogout: () -> Unit
 ) {
     NavigationDrawerItem(
         label = { Text("Mi perfil") },
@@ -467,7 +451,7 @@ private fun DrawerContent(
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
     NavigationDrawerItem(
-        label = { Text("Notificación") },
+        label = { Text("Avisos") },
         selected = false,
         onClick = onNotification,
         icon = { Icon(Icons.Filled.NotificationsActive, contentDescription = null) },
@@ -496,7 +480,7 @@ private fun DrawerContent(
         modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding)
     )
 
-    if (onLogout != null) NavigationDrawerItem(
+    NavigationDrawerItem(
         label = { Text("Cerrar sesión") },
         selected = false,
         onClick = onLogout,

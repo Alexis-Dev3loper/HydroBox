@@ -349,6 +349,7 @@ interface HydroDomainApi {
         severity: String? = null
     ): ApiPage<ApiAlert>
     suspend fun acknowledgeAlert(alertUuid: String): ApiAlert
+    suspend fun acknowledgeOpenAlerts(): Int
     suspend fun createCameraSession(): ApiCameraSession
     suspend fun closeCameraSession(sessionUuid: String)
 }

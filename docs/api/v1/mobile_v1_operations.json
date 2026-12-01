@@ -300,6 +300,16 @@
       "success_status": 201
     },
     {
+      "id": "alert.acknowledge_open",
+      "method": "POST",
+      "path": "/api/v1/sites/{site_key}/alerts/acknowledgements",
+      "auth": "human_bearer",
+      "scopes": [
+        "alert:acknowledge"
+      ],
+      "success_status": 200
+    },
+    {
       "id": "camera.session.create",
       "method": "POST",
       "path": "/api/v1/sites/{site_key}/camera-sessions",

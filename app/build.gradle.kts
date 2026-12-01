@@ -90,8 +90,8 @@ androidComponents {
     onVariants(selector().withBuildType("demo")) { variant ->
         // Keep Android updates compatible with the first standalone demo APKs.
         variant.outputs.forEach {
-            it.versionCode.set(3)
-            it.versionName.set("0.1.2-demo")
+            it.versionCode.set(4)
+            it.versionName.set("0.1.3-demo")
         }
     }
 }

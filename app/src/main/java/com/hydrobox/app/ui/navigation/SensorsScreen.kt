@@ -1,20 +1,14 @@
 package com.hydrobox.app.ui.navigation
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.hydrobox.app.api.ApiSensor
@@ -43,11 +37,12 @@ fun SensorsScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
         Modifier
             .padding(paddingValues)
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            "Sensores Registrados",
+            "Sensores registrados",
             style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold)
         )
         DomainDataStatusBanner(api)
@@ -72,7 +67,7 @@ fun SensorsScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
             }
             else -> {
                 sensores.forEach { sensor ->
-                    DeviceRowPill(
+                    SensorRow(
                         title = sensor.name,
                         onDetails = { detailSensor = sensor }
                     )
@@ -80,7 +75,6 @@ fun SensorsScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
             }
         }
 
-        Spacer(Modifier.weight(1f))
     }
 
     detailSensor?.let { sensor ->
@@ -91,78 +85,35 @@ fun SensorsScreen(paddingValues: PaddingValues, api: HydroDomainApi) {
     }
 }
 
-/** Degradado claro/oscuro para el fondo del pill */
 @Composable
-private fun pillBackgroundBrush(cs: ColorScheme): Brush {
-    val isDark = cs.background.luminance() < 0.5f
-    return if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                cs.primary.copy(alpha = 0.24f),
-                cs.primaryContainer.copy(alpha = 0.40f),
-                cs.surfaceVariant.copy(alpha = 0.18f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                cs.primaryContainer.copy(alpha = 0.70f),
-                cs.primary.copy(alpha = 0.30f),
-                cs.surface.copy(alpha = 0.55f)
-            )
-        )
-    }
-}
-
-@Composable
-private fun DeviceRowPill(
+private fun SensorRow(
     title: String,
     onDetails: () -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
-    val cs    = MaterialTheme.colorScheme
-    val neon  = cs.primary
-    val bg    = pillBackgroundBrush(cs)
+    val colors = MaterialTheme.colorScheme
 
     Surface(
-        color = Color.Transparent,
-        shape = shape,
-        tonalElevation = 1.dp,
-        border = BorderStroke(2.dp, SolidColor(neon)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .clip(shape)
-            .shadow(elevation = 2.dp, shape = shape)
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(bg, shape)
-                .border(
-                    BorderStroke(1.dp, SolidColor(cs.onSurface.copy(alpha = 0.06f))),
-                    shape
-                )
-                .padding(horizontal = 18.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            FilledTonalButton(
+                onClick = onDetails,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colors.primaryContainer,
+                    contentColor = colors.onPrimaryContainer
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                AssistChip(
-                    onClick = onDetails,
-                    label = { Text("Características") },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = cs.primaryContainer,
-                        labelColor = cs.onPrimaryContainer
-                    ),
-                    shape = RoundedCornerShape(9999.dp)
-                )
+                Text("Características")
             }
         }
     }

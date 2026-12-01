@@ -353,6 +353,25 @@ class HttpHydroDomainApiTest {
     }
 
     @Test
+    fun acknowledgesAllOpenAlertsWithOneIdempotentRequest() = runBlocking {
+        val key = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val cached = FakeResponseCache()
+        cached.write(CACHE_SCOPE, "alerts?limit=100", CachedDomainResponse(pageEnvelope("[]", false, null), Instant.EPOCH))
+        val connections = mutableListOf<StubHttpURLConnection>()
+        val client = api(
+            ArrayDeque(listOf(StubResponse(200, envelope("""{"acknowledged_count":37}""")))),
+            connections, uuid = { key }, responseCache = cached
+        )
+
+        assertEquals(37, client.acknowledgeOpenAlerts())
+        val request = connections.single()
+        assertEquals("POST", request.requestMethod)
+        assertTrue(request.url.path.endsWith("/alerts/acknowledgements"))
+        assertEquals(key.toString(), request.headers["Idempotency-Key"])
+        assertNull(cached.read(CACHE_SCOPE, "alerts?limit=100"))
+    }
+
+    @Test
     fun rejectsContradictoryAlertLifecycleInsteadOfInventingState() = runBlocking {
         val alertUuid = "11111111-1111-4111-8111-111111111111"
         val contradictory = alertJson(
