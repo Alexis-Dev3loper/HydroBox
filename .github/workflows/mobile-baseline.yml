@@ -2,7 +2,7 @@ name: Mobile baseline
 
 on:
   push:
-    branches: [feature-valencia, master]
+    branches: [feature-valencia, main, master]
     paths-ignore: ["**/*.md"]
   pull_request:
     paths-ignore: ["**/*.md"]
